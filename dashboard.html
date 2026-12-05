@@ -3996,11 +3996,27 @@
     }).join('');
   }
   /** The photo as the programme wants it: upright (phone rotation applied), JPEG, at most 2400 px and 4 MB, at least 600x400. */
+  /** Decodes the picture whatever the browser: createImageBitmap with the orientation option, without it (Safari answers "TypeError" to the option), then a plain <img>. */
+  async function hfDecode(file){
+    if(typeof createImageBitmap === 'function'){
+      try{ return await createImageBitmap(file, { imageOrientation: 'from-image' }); }catch(e){ /* option or API not supported: next way */ }
+      try{ return await createImageBitmap(file); }catch(e){ /* next way */ }
+    }
+    const url = URL.createObjectURL(file);
+    try{
+      return await new Promise((ok, ko) => {
+        const img = new Image();
+        img.onload = () => ok({ width: img.naturalWidth, height: img.naturalHeight, __img: img });
+        img.onerror = () => ko(new Error(file.name + " : image illisible. Les photos HEIC d'iPhone ne passent pas sur ce navigateur : choisissez un JPEG ou un PNG."));
+        img.src = url;
+      });
+    } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  }
   async function hfPrepare(file){
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const bmp = await hfDecode(file);
     const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)); const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
     if(Math.max(w, h) < 600 || Math.min(w, h) < 400) throw new Error(file.name + ' : image trop petite (600 x 400 pixels au minimum). Prenez la photo plus près de la pièce.');
-    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp.__img || bmp, 0, 0, w, h);
     let q = 0.92, url = c.toDataURL('image/jpeg', q);
     while(url.length * 0.75 > 3.8 * 1024 * 1024 && q > 0.5){ q -= 0.1; url = c.toDataURL('image/jpeg', q); }
     return { url, w, h, kb: Math.round(url.length * 0.75 / 1024) };
