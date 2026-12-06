@@ -5357,5 +5357,59 @@
 <!-- Freda Bot : la mascotte qui regarde, cligne des yeux et change d'humeur. Deux clics ouvrent le chat avec l'assistant. -->
 <script>window.FREDA_BOT = { lang: 'fr', context: 'dashboard', onClick: function () { var f = document.getElementById('chatFab'); if (f) f.click(); } };</script>
 <script src="freda-bot.js" defer></script>
+<script>
+/* Search box above long lists: filters the rows already shown by any word of the name, the email, the id, the amount... (accents and case ignored). */
+(function(){
+  var TABLES = ["movementsTable", "paymentsTable", "transactionsTable", "cardsTable", "teamTable", "contractsTable", "ovCardTxTable"];
+  var BOXES = ["holdersPage", "holdersList", "actList", "paymentLinksList"];
+  var MIN_ROWS = 6;
+  function norm(s){ return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  function rowsOf(el, isBox){
+    if(isBox) return Array.prototype.slice.call(el.children);
+    return Array.prototype.filter.call(el.querySelectorAll('tr'), function(tr){
+      if(tr.querySelector('th')) return false;               // header
+      var td = tr.querySelector('td'); if(td && td.colSpan > 1 && tr.children.length === 1) return false; // "Aucun résultat" / "Chargement…"
+      return true;
+    });
+  }
+  function attach(id, isBox){
+    var el = document.getElementById(id); if(!el || el.getAttribute('data-sx')) return;
+    el.setAttribute('data-sx', '1');
+    var anchor = isBox ? el : (el.closest('.tbl-wrap') || el);
+    var wrap = document.createElement('div'); wrap.className = 'sx-wrap'; wrap.style.cssText = 'display:none;margin:0 0 8px;align-items:center;gap:10px;flex-wrap:wrap';
+    var input = document.createElement('input'); input.type = 'search'; input.setAttribute('aria-label', 'Rechercher'); input.placeholder = 'Rechercher par nom ou par email…'; input.autocomplete = 'off';
+    input.style.cssText = 'flex:1;min-width:200px;max-width:420px;padding:8px 12px;border:1px solid var(--line,#d4d4d8);border-radius:10px;font:inherit;font-size:.88rem;background:var(--card,#fff);color:inherit';
+    var count = document.createElement('span'); count.style.cssText = 'font-size:.8rem;color:var(--muted,#6b7280)';
+    wrap.appendChild(input); wrap.appendChild(count);
+    anchor.parentNode.insertBefore(wrap, anchor);
+    var busy = false;
+    function apply(){
+      if(busy) return; busy = true;
+      try{
+        var words = norm(input.value).split(/\s+/).filter(Boolean);
+        var rows = rowsOf(el, isBox); var shown = 0;
+        rows.forEach(function(r){
+          var ok = !words.length; if(!ok){ var t = norm(r.textContent); ok = words.every(function(w){ return t.indexOf(w) !== -1; }); }
+          r.style.display = ok ? '' : 'none'; if(ok) shown += 1;
+        });
+        var visible = !el.hidden && (rows.length >= MIN_ROWS || words.length);
+        wrap.style.display = visible ? 'flex' : 'none';
+        count.textContent = words.length ? (shown + ' résultat' + (shown > 1 ? 's' : '') + ' sur ' + rows.length) : '';
+        var none = el.parentNode.querySelector('.sx-none[data-for="' + id + '"]');
+        if(words.length && !shown && rows.length){
+          if(!none){ none = document.createElement('div'); none.className = 'sx-none'; none.setAttribute('data-for', id); none.style.cssText = 'padding:12px 4px;font-size:.88rem;color:var(--muted,#6b7280)'; anchor.parentNode.insertBefore(none, anchor.nextSibling); }
+          none.textContent = 'Aucun résultat pour « ' + input.value.trim() + ' ».';
+        } else if(none){ none.remove(); }
+      } finally { busy = false; }
+    }
+    input.addEventListener('input', apply);
+    new MutationObserver(function(){ apply(); }).observe(el, { childList: true, subtree: true }); // the list is redrawn: the filter is applied again
+    apply();
+  }
+  function init(){ TABLES.forEach(function(i){ attach(i, false); }); BOXES.forEach(function(i){ attach(i, true); }); }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+
 </body>
 </html>
